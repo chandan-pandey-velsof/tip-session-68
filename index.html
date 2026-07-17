@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Random Joke - TriangleIP</title>
+  <link rel="stylesheet" href="/static/tip_design.css" />
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/htm@3/dist/htm.umd.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    const { useState, useEffect, useRef } = React;
+    const html = htm.bind(React.createElement);
+    const USER_REQUEST = "Build a \"Random Joke\" page. Show a heading and a button \"Tell me a joke\". When clicked, call the jokes connection's GET /random_joke and display the setup line, then reveal the punchline below it. Show a loading state and an error card on failure. Use only real API data \u2014 never hardcode. Include the Diagnostics panel.";
+
+    function App() {
+      const [joke, setJoke] = useState(null);
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState(null);
+      const [punchlineRevealed, setPunchlineRevealed] = useState(false);
+      const [apiCalls, setApiCalls] = useState([]);
+
+      async function callTip(method, path, opts, meta) {
+        const res = await fetch(path, { method, ...(opts || {}) });
+        const raw = await res.text();
+        let body;
+        try { body = JSON.parse(raw); } catch { body = raw; }
+        setApiCalls(prev => prev.concat([{
+          method,
+          path,
+          status: res.status,
+          ok: res.ok,
+          input: (meta && meta.input) || null,
+          output: meta && meta.output ? meta.output(body) : body,
+          mapping: (meta && meta.mapping) || null,
+        }]));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return body;
+      }
+
+      async function fetchJoke() {
+        setLoading(true);
+        setError(null);
+        setJoke(null);
+        setPunchlineRevealed(false);
+        try {
+          const data = await callTip('GET', '/api/jokes/random_joke', null, {
+            input: 'No parameters required',
+            output: function(body) {
+              return {
+                setup: body.setup || null,
+                punchline: body.punchline || null,
+                type: body.type || null
+              };
+            },
+            mapping: 'setup -> Setup line card, punchline -> Punchline reveal card, type -> Joke type tag'
+          });
+          setJoke(data);
+        } catch (err) {
+          setError(err.message || 'Failed to fetch joke');
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      function revealPunchline() {
+        setPunchlineRevealed(true);
+      }
+
+      function resetJoke() {
+        setJoke(null);
+        setPunchlineRevealed(false);
+        setError(null);
+      }
+
+      return html`
+        <div className="tip-page">
+          <nav className="tip-navbar">
+            <a className="tip-navbar-brand" href="/">TriangleIP</a>
+          </nav>
+
+          <h1 className="tip-page-title">Random Joke</h1>
+          <p style=${{ color: 'var(--tip-text-secondary)', marginBottom: '2rem' }}>
+            Click the button below to get a random joke. The setup appears first, then reveal the punchline!
+          </p>
+
+          <div style=${{ display: 'flex', gap: '0.75rem', marginBottom: '2rem', flexWrap: 'wrap' }}>
+            <button
+              className="tip-btn tip-btn-primary"
+              onClick=${fetchJoke}
+              disabled=${loading}
+            >
+              ${loading ? 'Loading...' : 'Tell me a joke'}
+            </button>
+            ${joke && html`
+              <button className="tip-btn tip-btn-outline" onClick=${resetJoke}>
+                Clear
+              </button>
+            `}
+          </div>
+
+          ${loading && html`
+            <div className="tip-card" style=${{ textAlign: 'center', padding: '2rem' }}>
+              <div className="tip-card-value" style=${{ fontSize: '1.1rem', color: 'var(--tip-text-secondary)' }}>
+                Fetching a joke...
+              </div>
+            </div>
+          `}
+
+          ${error && html`
+            <div className="tip-card" style=${{ borderColor: 'var(--tip-error, #e74c3c)' }}>
+              <div style=${{ color: 'var(--tip-error, #e74c3c)', fontWeight: 600, marginBottom: '0.5rem' }}>
+                Error
+              </div>
+              <div style=${{ color: 'var(--tip-text-secondary)' }}>
+                Could not load a joke: ${error}
+              </div>
+            </div>
+          `}
+
+          ${joke && !loading && html`
+            <div style=${{ display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '640px' }}>
+              <div className="tip-card">
+                ${joke.type && html`
+                  <div style=${{ marginBottom: '0.75rem' }}>
+                    <span className="tip-tag tip-tag-primary">${joke.type}</span>
+                  </div>
+                `}
+                <div style=${{ fontSize: '1.25rem', fontWeight: 600, lineHeight: 1.5 }}>
+                  ${joke.setup}
+                </div>
+              </div>
+
+              ${punchlineRevealed ? html`
+                <div className="tip-card" style=${{ background: 'var(--tip-bg, #f8f9fa)', borderStyle: 'dashed' }}>
+                  <div style=${{ fontSize: '1.1rem', lineHeight: 1.5, color: 'var(--tip-text-secondary)' }}>
+                    ${joke.punchline}
+                  </div>
+                </div>
+              ` : html`
+                <button className="tip-btn tip-btn-ghost" onClick=${revealPunchline}>
+                  Reveal Punchline
+                </button>
+              `}
+            </div>
+          `}
+
+          ${!joke && !loading && !error && html`
+            <div className="tip-card" style=${{ textAlign: 'center', padding: '3rem 2rem' }}>
+              <div style=${{ fontSize: '2rem', marginBottom: '0.5rem' }}>😅</div>
+              <div style=${{ color: 'var(--tip-text-secondary)' }}>
+                No joke yet. Hit the button above to get started!
+              </div>
+            </div>
+          `}
+
+          <div className="tip-card" style=${{ marginTop: '3rem' }}>
+            <details>
+              <summary style=${{ fontWeight: 600, cursor: 'pointer', fontSize: '1rem' }}>Diagnostics</summary>
+              <div style=${{ marginTop: '1rem' }}>
+                <div className="tip-table-wrap">
+                  <table className="tip-table">
+                    <thead>
+                      <tr>
+                        <th>Field</th>
+                        <th>Value</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td style=${{ fontWeight: 600 }}>Request</td>
+                        <td>${USER_REQUEST}</td>
+                      </tr>
+                      <tr>
+                        <td style=${{ fontWeight: 600 }}>API Calls</td>
+                        <td>
+                          ${apiCalls.length === 0
+                            ? 'No API calls yet'
+                            : apiCalls.map((call, i) => html`
+                              <div key=${i} style=${{ marginBottom: i < apiCalls.length - 1 ? '1.5rem' : '0' }}>
+                                <div style=${{ marginBottom: '0.5rem' }}>
+                                  <span className="tip-tag ${call.ok ? 'tip-tag-success' : 'tip-tag-error'}">${call.method} ${call.path}</span>
+                                  <span style=${{ marginLeft: '0.5rem', color: 'var(--tip-text-secondary)' }}>Status: ${call.status}</span>
+                                </div>
+                                <div style=${{ marginBottom: '0.25rem' }}>
+                                  <strong>Input:</strong> ${call.input || '\u2014'}
+                                </div>
+                                <div style=${{ marginBottom: '0.25rem' }}>
+                                  <strong>Output:</strong>
+                                  <pre style=${{ margin: '0.25rem 0', fontSize: '0.85rem', whiteSpace: 'pre-wrap', color: 'var(--tip-text-secondary)' }}>${JSON.stringify(call.output, null, 2)}</pre>
+                                </div>
+                                <div>
+                                  <strong>Field Mapping:</strong> ${call.mapping || '\u2014'}
+                                </div>
+                              </div>
+                            `)
+                          }
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+      `;
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} />`);
+  </script>
+</body>
+</html>
